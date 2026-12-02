@@ -84,6 +84,8 @@ summary::marker{color:var(--teal)}
 .pe-box input[type=range]{width:100%} .member.supervisor{border-top:4px solid var(--teal)} .member .affil{font-size:12px;color:var(--mut)}
 .comparewrap{overflow-x:auto}
 .comparewrap table{min-width:900px}
+.tablewrap{max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
+.tablewrap table{min-width:760px}
 .envbar{height:14px;background:#eef3f6;border:1px solid var(--line);border-radius:7px;position:relative;margin:4px 0 10px}
 .envbar .range{position:absolute;top:0;bottom:0;background:var(--teal);border-radius:7px;opacity:.55}
 .envbar .mark{position:absolute;top:-4px;width:4px;height:22px;background:#c1121f}
@@ -340,10 +342,10 @@ footer{color:var(--mut);font-size:13px;margin-top:24px}
 <section class="panel" aria-labelledby="rankH">
 <h2 id="rankH">Fall ranking</h2>
 <p class="small">Rejected falls rank last, at 0. Others rank by annual energy. Ranking is by head &times; flow — a fall with a small head ranks low even on a big canal. Click a row to select it.</p>
-<table>
+<div class="tablewrap" role="region" aria-label="Fall ranking table" tabindex="0"><table>
 <thead><tr><th class="num">#</th><th>Fall</th><th>System</th><th class="num">Design Q (m&sup3;/s)</th><th>Turbine</th><th class="num">Net head (m)</th><th class="num">Power (kW)</th><th class="num">Energy (MWh/yr)</th><th>Status</th><th>Action</th></tr></thead>
 <tbody id="rankBody"></tbody>
-</table>
+</table></div>
 
 </section>
 
@@ -373,7 +375,7 @@ footer{color:var(--mut);font-size:13px;margin-top:24px}
 </table>
 <h3>Tornado sensitivity — &plusmn;20% on head, cost and tariff; &plusmn;10% on flow</h3>
 <table><thead><tr><th>Change</th><th class="num">Annual energy (MWh/yr)</th><th class="num">Payback (yr)</th><th class="num">NPV (PKR)</th></tr></thead><tbody id="tornadoBody"></tbody></table>
-<p class="small">Each row changes one input only; the others stay at the test values. Head and flow move energy; cost and tariff move payback and NPV.</p>
+<p class="small">Each row changes one input only; the others stay at the test values. Head and flow move energy; cost and tariff move payback and NPV. A head reduction can screen a turbine out if net head falls below its minimum, which can reduce output to zero. Flow increases are capped at 100% of canal design flow.</p>
 <p class="small"><b>Cost source:</b> the tool's own planning cost table (PKR/kW at a 100 kW reference size, falling with size by a power law, with a floor per family). No supplier quotation has been obtained yet — at least one quote per family is still needed before any investment decision, and the power-law curve should be cited as the tool's own estimate, not as a market price.</p>
 </section>
 
@@ -833,7 +835,7 @@ function tornado(){
   var cases=[
     {label:"Head +20%", apply:function(){ state.fallHeads[s.id]*=1.2; }},
     {label:"Head −20%", apply:function(){ state.fallHeads[s.id]*=0.8; }},
-    {label:"Flow +10%", apply:function(){ state.flowPct=Math.min(100, state.flowPct*1.1); }},
+    {label:state.flowPct>=100?"Flow +10% (capped at 100%)":"Flow +10%", apply:function(){ state.flowPct=Math.min(100, state.flowPct*1.1); }},
     {label:"Flow −10%", apply:function(){ state.flowPct=state.flowPct*0.9; }},
     {label:"Cost +20%", apply:function(){ state.costFactor*=1.2; }},
     {label:"Cost −20%", apply:function(){ state.costFactor*=0.8; }},
@@ -853,14 +855,14 @@ function tornado(){
 }
 function fitVerdict(s, c){
   var t=c.turb, sug=autoSuggest(c.hNet, c.qT, monthlyRangeFor(s.sys), c.units);
-  var best = sug.turb ? "Best fit here: " + sug.turb.name + "." : "No turbine fits this head and flow.";
+  var best = sug.turb ? "Lowest estimated LCOE suggestion: " + sug.turb.name + "." : "No turbine fits this head and flow.";
   if (c.veto) return {cls:"bad", title:"NOT FIT — irrigation veto", why:"This fall is vetoed (" + (state.vetoReason[s.id]||"irrigation priority") + "). Power is 0 kW.", best:best};
   if (c.power.reason){
     return {cls:"bad", title:"NOT FIT — " + t.name + " does not fit this fall", why:c.power.reason + ". Power is 0 kW.", best:best};
   }
   if (state.flowPct===0) return {cls:"idle", title:"NO GENERATION — canal closed", why:"Flow is 0% of design, so power is 0 kW.", best:best};
   var spill = c.qUsed > t.qMax * c.units;
-  return {cls:"ok", title:"FIT — " + t.name + " is the best fit for " + fmt(c.hNet,2) + " m head",
+  return {cls:"ok", title:"FIT — selected " + t.name + " is within the screening ranges",
     why:"Net head " + fmt(c.hNet,2) + " m (minimum " + t.minHead.toFixed(1) + " m), design flow " + fmt(c.qT,2) + " m³/s within " + t.qMin + "–" + (t.qMax*c.units) + " m³/s." + (spill ? " Part of the flow spills above the turbine range." : ""),
     best:best};
 }
@@ -909,7 +911,7 @@ function renderDetail(){
   $("dCF").textContent=Math.round(c.cf*100)+"%";
   $("dGross").textContent=fmt(c.fallGross,2); $("dLosses").textContent=fmt(lossTotal(),2); $("dNet").textContent=fmt(c.hNet,2);
   var pill=$("statusPill"); pill.textContent=c.status.label; pill.className="pill "+c.status.cls;
-  $("formulaLine").textContent="P = 9.81 × "+fmt(c.qUsed,2)+" m³/s × "+fmt(c.hNet,2)+" m (net) × η "+fmt(c.power.etaTotal||0,2)+" = "+fmt(c.power.kw,1)+" kW"+(c.status.cls==="bad"?"  →  screened out":"");
+  $("formulaLine").textContent="P = 9.81 × "+fmt(c.qUsed,2)+" m³/s × "+fmt(c.hNet,2)+" m (net) × η "+fmt(c.power.etaTotal||0,3)+" (turbine × generator) = "+fmt(c.power.kw,1)+" kW"+(c.status.cls==="bad"?"  →  screened out":"");
   var vb=$("vetoBtn"); vb.textContent="Irrigation veto: "+(c.veto?"ON":"OFF");
   $("vetoReason").value=state.vetoReason[s.id]||"";
   $("turbSelect").value=t.id;
